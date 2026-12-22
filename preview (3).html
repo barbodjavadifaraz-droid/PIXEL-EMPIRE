@@ -1,0 +1,344 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PIXEL EMPIRE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10141b;color:#eee;font-family:Tahoma,Arial}
+header{text-align:center;padding:18px;background:#1a222d}
+h1{margin:0;color:#70e69a}
+header p{color:#9eacbc;font-size:12px}
+.stats{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;padding:12px}
+.stat{background:#202b38;padding:12px 16px;border-radius:9px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;padding:14px;max-width:1200px;margin:auto}
+.panel{background:#1a222d;border:1px solid #354253;border-radius:13px;padding:13px}
+#mapWrap{overflow:auto;background:#888;border-radius:9px}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:pointer}
+button{background:#29394a;color:white;border:1px solid #506176;padding:10px;border-radius:8px;cursor:pointer;font-family:inherit}
+button:hover{background:#38546b}
+button.active{background:#176b48;border-color:#55e59a}
+.sidebar button{width:100%;margin:4px 0;text-align:right}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+.info{background:#111820;padding:12px;border-radius:9px;margin-top:12px;font-size:12px;line-height:2}
+#notice{color:#82e6a6;font-size:12px;min-height:25px}
+h3{color:#70e69a}
+@media(max-width:750px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1>PIXEL EMPIRE 👑</h1>
+<p>Build your own empire</p>
+</header>
+
+<div class="stats">
+<div class="stat">🪙 طلا: <b id="gold">780</b></div>
+<div class="stat">🪵 چوب: <b id="wood">500</b></div>
+<div class="stat">🪨 سنگ: <b id="stone">500</b></div>
+<div class="stat">👥 جمعیت: <b id="people">0</b></div>
+<div class="stat">📅 روز: <b id="day">1</b></div>
+</div>
+
+<div class="layout">
+<main class="panel">
+<div id="mapWrap">
+<canvas id="map" width="720" height="600"></canvas>
+</div>
+<div id="notice">یک ساختمان انتخاب کن و روی نقشه کلیک کن!</div>
+</main>
+
+<aside class="panel sidebar">
+<h3>🏗️ ساختمان‌ها</h3>
+<div id="buildings"></div>
+
+<div class="info" id="cost">
+ساختمان موردنظرت را انتخاب کن.
+</div>
+
+<h3>🎯 مأموریت</h3>
+<div class="info" id="mission">۵ ساختمان بساز و ۱۰۰ سکه جایزه بگیر.</div>
+
+<h3>⚙️ مدیریت</h3>
+<button onclick="collect()">🪙 دریافت مالیات</button>
+<button onclick="expand()">🌍 گسترش نقشه</button>
+<button onclick="upgrade()">⬆️ ارتقای امپراتوری</button>
+<button onclick="save()">💾 ذخیره بازی</button>
+<button onclick="resetGame()">🔄 شروع دوباره</button>
+</aside>
+</div>
+
+<script>
+const canvas=document.getElementById("map");
+const ctx=canvas.getContext("2d");
+const SIZE=60;
+
+let W=12,H=10;
+let gold=780,wood=500,stone=500,day=1,level=1;
+let buildings=[];
+let selected="house";
+let missionDone=false;
+
+const types={
+house:{name:"خانه",emoji:"🏠",gold:40,wood:15,stone:0,people:5},
+farm:{name:"مزرعه",emoji:"🌾",gold:30,wood:10,stone:0,people:2},
+lumber:{name:"کارگاه چوب",emoji:"🪵",gold:50,wood:10,stone:5,people:2},
+mine:{name:"معدن",emoji:"⛏️",gold:60,wood:15,stone:10,people:3},
+castle:{name:"قلعه",emoji:"🏰",gold:150,wood:50,stone:80,people:10},
+market:{name:"بازار",emoji:"🏪",gold:90,wood:30,stone:20,people:4},
+factory:{name:"کارخانه",emoji:"🏭",gold:120,wood:40,stone:40,people:6},
+park:{name:"پارک",emoji:"🌳",gold:25,wood:20,stone:0,people:1}
+};
+
+function draw(){
+canvas.width=W*SIZE;
+canvas.height=H*SIZE;
+
+for(let y=0;y<H;y++){
+for(let x=0;x<W;x++){
+
+// زمین شطرنجی طوسی
+ctx.fillStyle=(x+y)%2===0?"#92979d":"#777e86";
+ctx.fillRect(x*SIZE,y*SIZE,SIZE,SIZE);
+
+ctx.strokeStyle="#626a73";
+ctx.lineWidth=1;
+ctx.strokeRect(x*SIZE,y*SIZE,SIZE,SIZE);
+
+const b=buildings.find(v=>v.x===x&&v.y===y);
+
+if(b){
+ctx.fillStyle="#354c3e";
+ctx.fillRect(x*SIZE+4,y*SIZE+4,SIZE-8,SIZE-8);
+
+ctx.strokeStyle="#8bd69e";
+ctx.lineWidth=2;
+ctx.strokeRect(x*SIZE+4,y*SIZE+4,SIZE-8,SIZE-8);
+
+ctx.font="32px Arial";
+ctx.textAlign="center";
+ctx.textBaseline="middle";
+ctx.fillText(types[b.type].emoji,x*SIZE+30,y*SIZE+27);
+
+ctx.fillStyle="#fff";
+ctx.font="10px Tahoma";
+ctx.fillText("Lv."+b.level,x*SIZE+30,y*SIZE+49);
+}
+}
+}
+}
+
+function update(){
+document.getElementById("gold").textContent=gold;
+document.getElementById("wood").textContent=wood;
+document.getElementById("stone").textContent=stone;
+document.getElementById("people").textContent=population();
+document.getElementById("day").textContent=day;
+}
+
+function population(){
+return buildings.reduce((n,b)=>n+types[b.type].people*b.level,0);
+}
+
+function message(t){
+document.getElementById("notice").textContent=t;
+}
+
+function showCost(){
+const t=types[selected];
+document.getElementById("cost").innerHTML=
+"<b>"+t.emoji+" "+t.name+"</b><br>"+
+"🪙 طلا: "+t.gold+"<br>"+
+"🪵 چوب: "+t.wood+"<br>"+
+"🪨 سنگ: "+t.stone+"<br><br>"+
+"موجودی تو:<br>"+
+"🪙 "+gold+" | 🪵 "+wood+" | 🪨 "+stone;
+}
+
+function choose(type){
+selected=type;
+document.querySelectorAll("#buildings button").forEach(b=>{
+b.classList.toggle("active",b.dataset.type===type);
+});
+showCost();
+message("ساختمان "+types[type].name+" انتخاب شد.");
+}
+
+function createButtons(){
+const el=document.getElementById("buildings");
+el.innerHTML="";
+for(const [id,t] of Object.entries(types)){
+const b=document.createElement("button");
+b.dataset.type=id;
+b.textContent=t.emoji+" "+t.name+" | "+t.gold+" 🪙";
+b.onclick=()=>choose(id);
+el.appendChild(b);
+}
+choose("house");
+}
+
+canvas.addEventListener("click",e=>{
+const r=canvas.getBoundingClientRect();
+const x=Math.floor((e.clientX-r.left)*canvas.width/r.width/SIZE);
+const y=Math.floor((e.clientY-r.top)*canvas.height/r.height/SIZE);
+
+if(x<0||y<0||x>=W||y>=H)return;
+
+if(buildings.some(b=>b.x===x&&b.y===y)){
+message("این زمین قبلاً ساخته شده است!");
+return;
+}
+
+const t=types[selected];
+
+// بررسی جداگانه منابع
+if(gold<t.gold){
+message("طلا کافی نیست! نیاز داری: "+t.gold);
+return;
+}
+if(wood<t.wood){
+message("چوب کافی نیست! نیاز داری: "+t.wood);
+return;
+}
+if(stone<t.stone){
+message("سنگ کافی نیست! نیاز داری: "+t.stone);
+return;
+}
+
+// کم کردن منابع و ساخت ساختمان
+gold-=t.gold;
+wood-=t.wood;
+stone-=t.stone;
+
+buildings.push({
+x:x,
+y:y,
+type:selected,
+level:1
+});
+
+draw();
+update();
+showCost();
+checkMission();
+message("✅ "+t.name+" با موفقیت ساخته شد!");
+});
+
+function collect(){
+let income=0;
+buildings.forEach(b=>{
+income+=({house:5,farm:4,lumber:3,mine:5,castle:15,market:12,factory:15,park:2}[b.type])*b.level;
+});
+gold+=income;
+update();
+showCost();
+message("🪙 "+income+" سکه دریافت کردی!");
+}
+
+function expand(){
+if(gold<150||wood<50){
+message("برای گسترش ۱۵۰ طلا و ۵۰ چوب لازم است.");
+return;
+}
+gold-=150;
+wood-=50;
+W+=2;
+H+=2;
+buildings.forEach(b=>{b.x++;b.y++;});
+draw();
+update();
+showCost();
+message("🌍 نقشه بزرگ‌تر شد!");
+}
+
+function upgrade(){
+if(gold<250||stone<100){
+message("برای ارتقا ۲۵۰ طلا و ۱۰۰ سنگ لازم است.");
+return;
+}
+gold-=250;
+stone-=100;
+level++;
+update();
+showCost();
+message("👑 سطح امپراتوری به "+level+" رسید!");
+}
+
+function checkMission(){
+if(!missionDone&&buildings.length>=5){
+missionDone=true;
+gold+=100;
+document.getElementById("mission").textContent="✅ مأموریت انجام شد! جایزه ۱۰۰ سکه دریافت شد.";
+update();
+}
+}
+
+function save(){
+const data={W,H,gold,wood,stone,day,level,buildings,missionDone};
+localStorage.setItem("pixelEmpireSave",JSON.stringify(data));
+message("💾 بازی ذخیره شد!");
+}
+
+function load(){
+try{
+const s=JSON.parse(localStorage.getItem("pixelEmpireSave"));
+if(!s)return;
+W=s.W;H=s.H;
+gold=s.gold;wood=s.wood;stone=s.stone;
+day=s.day;level=s.level;
+buildings=s.buildings||[];
+missionDone=!!s.missionDone;
+}catch(e){}
+}
+
+function resetGame(){
+if(!confirm("بازی از اول شروع شود؟"))return;
+localStorage.removeItem("pixelEmpireSave");
+W=12;H=10;
+gold=780;wood=500;stone=500;
+day=1;level=1;
+buildings=[];
+missionDone=false;
+document.getElementById("mission").textContent="۵ ساختمان بساز و ۱۰۰ سکه جایزه بگیر.";
+draw();
+update();
+showCost();
+message("دنیای جدید آماده است!");
+}
+
+function economy(){
+day++;
+buildings.forEach(b=>{
+if(b.type==="lumber")wood+=2*b.level;
+if(b.type==="mine")stone+=2*b.level;
+if(b.type==="farm")gold+=3*b.level;
+});
+update();
+save();
+}
+
+function randomEvent(){
+const events=[
+()=>{gold+=50;message("🎁 ۵۰ طلا جایزه گرفتی!");},
+()=>{wood+=25;message("🌲 ۲۵ چوب پیدا کردی!");},
+()=>{stone+=25;message("🪨 ۲۵ سنگ پیدا کردی!");},
+()=>{gold=Math.max(0,gold-20);message("🌧️ ۲۰ طلا از دست رفت!");}
+];
+events[Math.floor(Math.random()*events.length)]();
+update();
+showCost();
+}
+
+load();
+createButtons();
+draw();
+update();
+showCost();
+
+setInterval(economy,30000);
+setInterval(randomEvent,90000);
+</script>
+</body>
+</html>
