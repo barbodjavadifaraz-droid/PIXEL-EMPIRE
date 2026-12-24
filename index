@@ -1,0 +1,96 @@
+from pathlib import Path
+import re
+
+src = Path("/mnt/data/pixel_empire_wood_stone.html")
+html = src.read_text(encoding="utf-8")
+
+html = html.replace(
+    '<div id="notice">یک ساختمان انتخاب کن و روی نقشه کلیک کن!</div>',
+    '<div id="notice">ساختمان را انتخاب کن؛ روی نقشه کلیک کن یا موس را بکش تا چند خانه پشت سر هم ساخته شوند!</div>'
+)
+
+pattern = re.compile(r'''canvas\.addEventListener\("click",e=>\{.*?\n\}\);\n\nfunction collect\(\)\{''', re.S)
+
+replacement = r'''function buildAt(clientX,clientY){
+const r=canvas.getBoundingClientRect();
+const x=Math.floor((clientX-r.left)*canvas.width/r.width/SIZE);
+const y=Math.floor((clientY-r.top)*canvas.height/r.height/SIZE);
+
+if(x<0||y<0||x>=W||y>=H)return false;
+if(buildings.some(b=>b.x===x&&b.y===y))return false;
+
+const t=types[selected];
+if(gold<t.gold||wood<t.wood||stone<t.stone){
+if(gold<t.gold) message("طلا کافی نیست! برای هر ساختمان "+t.gold+" طلا لازم است.");
+else if(wood<t.wood) message("چوب کافی نیست! برای هر ساختمان "+t.wood+" چوب لازم است.");
+else message("سنگ کافی نیست! برای هر ساختمان "+t.stone+" سنگ لازم است.");
+return false;
+}
+
+gold-=t.gold;
+wood-=t.wood;
+stone-=t.stone;
+buildings.push({x,y,type:selected,level:1});
+draw();
+update();
+showCost();
+checkMission();
+message("✅ "+t.name+" ساخته شد! می‌توانی موس را روی خانه‌های بعدی بکشی.");
+return true;
+}
+
+// ساخت با کشیدن موس یا انگشت روی نقشه
+let isDragging=false;
+let lastCell="";
+let dragBuilt=0;
+
+function paintAt(e){
+const r=canvas.getBoundingClientRect();
+const x=Math.floor((e.clientX-r.left)*canvas.width/r.width/SIZE);
+const y=Math.floor((e.clientY-r.top)*canvas.height/r.height/SIZE);
+const key=x+","+y;
+if(key===lastCell)return;
+lastCell=key;
+
+if(x<0||y<0||x>=W||y>=H)return;
+if(buildAt(e.clientX,e.clientY))dragBuilt++;
+}
+
+canvas.addEventListener("pointerdown",e=>{
+if(e.button!==undefined&&e.button!==0)return;
+isDragging=true;
+lastCell="";
+dragBuilt=0;
+canvas.setPointerCapture(e.pointerId);
+paintAt(e);
+});
+
+canvas.addEventListener("pointermove",e=>{
+if(!isDragging)return;
+paintAt(e);
+});
+
+function stopDragging(){
+if(!isDragging)return;
+isDragging=false;
+lastCell="";
+if(dragBuilt>1)message("🎉 "+dragBuilt+" ساختمان "+types[selected].name+" با کشیدن موس ساخته شد!");
+}
+
+canvas.addEventListener("pointerup",stopDragging);
+canvas.addEventListener("pointercancel",stopDragging);
+canvas.addEventListener("lostpointercapture",stopDragging);
+
+function collect(){'''
+html2, count = pattern.subn(replacement, html, count=1)
+if count != 1:
+    raise RuntimeError(f"Could not find build handler to replace (matches={count})")
+
+html2 = html2.replace(
+    'canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:pointer}',
+    'canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair;touch-action:none;user-select:none}'
+)
+
+out = Path("/mnt/data/pixel_empire_drag_build.html")
+out.write_text(html2, encoding="utf-8")
+print(f"Created: {out} ({out.stat().st_size} bytes)")
